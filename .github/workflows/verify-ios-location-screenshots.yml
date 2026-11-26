@@ -1,0 +1,59 @@
+name: Compare the iOS location indicator
+on:
+  push:
+    branches: [verify/ios-location-screenshots]
+permissions:
+  contents: read
+jobs:
+  screenshots:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Compare before and after on the same simulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          udid=$(xcrun simctl create 'Lifestream Location' com.apple.CoreSimulator.SimDeviceType.iPhone-17 com.apple.CoreSimulator.SimRuntime.iOS-27-0)
+          xcrun simctl bootstatus "$udid" -b &
+          boot=$!
+          derived="$RUNNER_TEMP/lifestream"
+          mkdir -p screenshots
+          bundle=org.lifestreamprotocol.phone
+          location=ios-app/LifestreamCapture/Location
+          build() {
+            xcodebuild build +              -project ios-app/LifestreamCapture.xcodeproj +              -scheme LifestreamCapture +              -destination 'generic/platform=iOS Simulator' +              -derivedDataPath "$derived" +              -quiet ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
+          }
+          snapshot() {
+            xcrun simctl install "$udid" "$derived/Build/Products/Debug-iphonesimulator/Lifestream.app"
+            xcrun simctl privacy "$udid" grant location-always "$bundle"
+            data=$(xcrun simctl get_app_container "$udid" "$bundle" data)
+            support="$data/Library/Application Support/LifestreamCapture"
+            mkdir -p "$support"
+            printf '%s\n' '{"armed":true,"coverage_state":"unknown"}' > "$support/tracking-intent.json"
+            xcrun simctl location "$udid" set 37.3349,-122.0090
+            xcrun simctl launch "$udid" "$bundle"
+            sleep 5
+            xcrun simctl launch "$udid" com.apple.Preferences
+            sleep 3
+            xcrun simctl io "$udid" screenshot "screenshots/$1.png"
+            xcrun simctl location "$udid" set 37.3379,-122.0060
+            sleep 5
+            find "$support/capture" -name location.jsonl -exec grep -c '"kind":"fix"' {} ';'
+          }
+          git restore --source origin/main -- "$location/AppOwnedRecorder.swift" "$location/LocationRecorderCoordinator.swift"
+          build
+          wait "$boot"
+          snapshot before
+          git restore --source HEAD -- "$location/AppOwnedRecorder.swift" "$location/LocationRecorderCoordinator.swift"
+          build
+          snapshot after
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: location-indicator
+          path: screenshots/*.png
