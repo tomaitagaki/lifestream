@@ -26,7 +26,7 @@ jobs:
           bundle=org.lifestreamprotocol.phone
           location=ios-app/LifestreamCapture/Location
           build() {
-            xcodebuild build +              -project ios-app/LifestreamCapture.xcodeproj +              -scheme LifestreamCapture +              -destination 'generic/platform=iOS Simulator' +              -derivedDataPath "$derived" +              -quiet ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
+            xcodebuild build -project ios-app/LifestreamCapture.xcodeproj -scheme LifestreamCapture -destination 'generic/platform=iOS Simulator' -derivedDataPath "$derived" -quiet ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
           }
           snapshot() {
             xcrun simctl install "$udid" "$derived/Build/Products/Debug-iphonesimulator/Lifestream.app"
