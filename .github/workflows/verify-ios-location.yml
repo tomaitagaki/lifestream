@@ -23,6 +23,7 @@ jobs:
         run: |
           git branch main origin/main
           npm ci
+          brew install ripgrep
           folder="$RUNNER_TEMP/xcodegen"
           mkdir -p "$folder"
           gh release download 2.46.0 --repo yonaskolb/XcodeGen --pattern xcodegen.zip --dir "$folder"
