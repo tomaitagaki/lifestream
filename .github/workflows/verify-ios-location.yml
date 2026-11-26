@@ -1,0 +1,44 @@
+name: Verify iOS location indicator
+on:
+  push:
+    branches: [verify/ios-location-indicator]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Set up the check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git branch main origin/main
+          npm ci
+          folder="$RUNNER_TEMP/xcodegen"
+          mkdir -p "$folder"
+          gh release download 2.46.0 --repo yonaskolb/XcodeGen --pattern xcodegen.zip --dir "$folder"
+          unzip -q "$folder/xcodegen.zip" -d "$folder"
+          echo "$folder/xcodegen/bin" >> "$GITHUB_PATH"
+          xcodebuild -version
+          xcrun simctl list runtimes
+          udid=$(xcrun simctl create 'Lifestream Location' com.apple.CoreSimulator.SimDeviceType.iPhone-17 com.apple.CoreSimulator.SimRuntime.iOS-27-0)
+          echo "IOS_TEST_DESTINATION=platform=iOS Simulator,id=$udid" >> "$GITHUB_ENV"
+      - name: Location recorder tests
+        run: IOS_UNIT_TESTS=LocationRecorderTests,PersistenceFailureTests ios-app/check.sh
+      - name: Contribution check
+        run: npm run check
+      - name: Check logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: contribution-check
+          path: .build/check/*.log
